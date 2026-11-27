@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Мои заметки</h2>
+<a href="{{ url_for('create_note') }}">+ Создать заметку</a>
+
+{% if notes %}
+    {% for note in notes %}
+        <div class="note-card">
+            <h3><a href="{{ url_for('view_note', note_id=note.id) }}">{{ note.title }}</a></h3>
+            <p>Категория: {{ note.category_name or 'Без категории' }}</p>
+            <p>{{ note.content[:100] }}{% if note.content|length > 100 %}...{% endif %}</p>
+            <small>{{ note.created_at }}</small>
+        </div>
+    {% endfor %}
+{% else %}
+    <p>У вас пока нет заметок.</p>
+{% endif %}
+{% endblock %}

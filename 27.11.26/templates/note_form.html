@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{% if note %}Редактировать заметку{% else %}Создать заметку{% endif %}</h2>
+<form method="post">
+    <label>Заголовок:
+        <input type="text" name="title"
+               value="{{ note.title if note else '' }}" required>
+    </label><br><br>
+
+    <label>Содержание:<br>
+        <textarea name="content" rows="5" cols="40">{{ note.content if note else '' }}</textarea>
+    </label><br><br>
+
+    <label>Категория:
+        <select name="category_id">
+            <option value="">Без категории</option>
+            {% for cat in categories %}
+                <option value="{{ cat.id }}"
+                    {% if note and note.category_id == cat.id %}selected{% endif %}>
+                    {{ cat.name }}
+                </option>
+            {% endfor %}
+        </select>
+    </label><br><br>
+
+    <button type="submit">Сохранить</button>
+</form>
+{% endblock %}

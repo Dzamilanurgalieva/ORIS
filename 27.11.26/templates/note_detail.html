@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ note.title }}</h2>
+<p><strong>Категория:</strong> {{ note.category_name or 'Без категории' }}</p>
+<p><strong>Создано:</strong> {{ note.created_at }}</p>
+<div>{{ note.content }}</div>
+<hr>
+
+<a href="{{ url_for('edit_note', note_id=note.id) }}">Редактировать</a>
+
+<form method="post"
+      action="{{ url_for('delete_note', note_id=note.id) }}"
+      style="display:inline;"
+      onsubmit="return confirm('Удалить заметку?');">
+    <button type="submit">Удалить</button>
+</form>
+
+<a href="{{ url_for('index') }}">Назад</a>
+{% endblock %}
