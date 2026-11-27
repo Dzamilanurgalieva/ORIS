@@ -1,18 +1,24 @@
 {% extends "base.html" %}
 {% block content %}
-<h2>Мои заметки</h2>
-<a href="{{ url_for('create_note') }}">+ Создать заметку</a>
+<h2>Моя кинотека</h2>
+<a href="{{ url_for('create_movie') }}">+ Добавить фильм</a>
 
-{% if notes %}
-    {% for note in notes %}
-        <div class="note-card">
-            <h3><a href="{{ url_for('view_note', note_id=note.id) }}">{{ note.title }}</a></h3>
-            <p>Категория: {{ note.category_name or 'Без категории' }}</p>
-            <p>{{ note.content[:100] }}{% if note.content|length > 100 %}...{% endif %}</p>
-            <small>{{ note.created_at }}</small>
+{% if movies %}
+    {% for m in movies %}
+        <div class="movie-card">
+            <h3>
+                <a href="{{ url_for('view_movie', movie_id=m.id) }}">{{ m.title }}</a>
+                {% if m.year %}({{ m.year }}){% endif %}
+            </h3>
+            <p>
+                <strong>Режиссёр:</strong> {{ m.director_name or 'не указан' }}<br>
+                <strong>Жанр:</strong> {{ m.genre or '—' }}<br>
+                <strong>Рейтинг:</strong> {{ m.rating if m.rating is not none else '—' }}
+            </p>
+            <small>Добавлен: {{ m.created_at }}</small>
         </div>
     {% endfor %}
 {% else %}
-    <p>У вас пока нет заметок.</p>
+    <p>Пока нет ни одного фильма. <a href="{{ url_for('create_movie') }}">Добавьте первый</a>.</p>
 {% endif %}
 {% endblock %}

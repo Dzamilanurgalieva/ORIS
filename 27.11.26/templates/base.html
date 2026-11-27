@@ -2,22 +2,25 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Заметки</title>
+    <title>Кинотека</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; }
+        body { font-family: Arial, sans-serif; margin: 20px; max-width: 900px; }
         nav a { margin-right: 15px; }
         .flash { padding: 10px; margin: 10px 0; border-radius: 4px; }
         .flash.success { background: #d4edda; color: #155724; }
         .flash.danger  { background: #f8d7da; color: #721c24; }
         .flash.warning { background: #fff3cd; color: #856404; }
         .flash.info    { background: #d1ecf1; color: #0c5460; }
-        .note-card { border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; }
+        .movie-card { border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+        th { background: #f0f0f0; }
     </style>
 </head>
 <body>
     <nav>
-        <a href="{{ url_for('index') }}">Главная</a>
-        <a href="{{ url_for('categories') }}">Категории</a>
+        <a href="{{ url_for('index') }}">Фильмы</a>
+        <a href="{{ url_for('directors') }}">Режиссёры</a>
         {% if session.user_id %}
             <span>Привет, {{ session.username }}!</span>
             <a href="{{ url_for('logout') }}">Выйти</a>

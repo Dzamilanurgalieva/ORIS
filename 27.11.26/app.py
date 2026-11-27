@@ -10,7 +10,7 @@ from flask_session import Session
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-key-change-me")
+app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
 
 app.config["SESSION_TYPE"] = "filesystem"
 app.config["SESSION_PERMANENT"] = False
@@ -18,7 +18,7 @@ app.config["SESSION_USE_SIGNER"] = True
 app.config["SESSION_FILE_DIR"] = "./flask_session/"
 Session(app)
 
-DATABASE = "notes.db"
+DATABASE = "movies.db"
 
 
 def get_db():
@@ -45,20 +45,39 @@ def init_db():
 
 def login_required(f):
     @wraps(f)
-    def decorated_function(*args, **kwargs):
+    def wrapper(*args, **kwargs):
         if "user_id" not in session:
             flash("Пожалуйста, войдите в систему", "warning")
             return redirect(url_for("login"))
         return f(*args, **kwargs)
-    return decorated_function
+    return wrapper
+
+
+def parse_int(value):
+    """Пустая строка или мусор -> None, иначе int."""
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def parse_float(value):
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return None
 
 
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
-        username = request.form["username"].strip()
-        password = request.form["password"]
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
 
         if not username or not password:
             flash("Заполните все поля", "danger")
@@ -83,8 +102,8 @@ def register():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        username = request.form["username"].strip()
-        password = request.form["password"]
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
 
         db = get_db()
         user = db.execute(
@@ -97,8 +116,8 @@ def login():
             session["username"] = user["username"]
             flash("Вы вошли в систему", "success")
             return redirect(url_for("index"))
-        else:
-            flash("Неверное имя пользователя или пароль", "danger")
+
+        flash("Неверное имя пользователя или пароль", "danger")
 
     return render_template("login.html")
 
@@ -115,144 +134,233 @@ def logout():
 @login_required
 def index():
     db = get_db()
-    notes = db.execute(
+    movies = db.execute(
         """
-        SELECT notes.*, categories.name AS category_name
-        FROM notes
-        LEFT JOIN categories ON notes.category_id = categories.id
-        WHERE notes.user_id = ?
-        ORDER BY notes.created_at DESC
+        SELECT movies.*, directors.name AS director_name
+        FROM movies
+        LEFT JOIN directors ON movies.director_id = directors.id
+        WHERE movies.user_id = ?
+        ORDER BY movies.created_at DESC
         """,
         (session["user_id"],),
     ).fetchall()
-    return render_template("index.html", notes=notes)
+    return render_template("index.html", movies=movies)
 
 
-@app.route("/note/create", methods=["GET", "POST"])
+@app.route("/movie/create", methods=["GET", "POST"])
 @login_required
-def create_note():
+def create_movie():
     db = get_db()
-    categories = db.execute("SELECT * FROM categories").fetchall()
+    directors = db.execute(
+        "SELECT * FROM directors WHERE user_id = ? ORDER BY name",
+        (session["user_id"],),
+    ).fetchall()
 
     if request.method == "POST":
-        title = request.form["title"].strip()
-        content = request.form["content"].strip()
-        category_id = request.form.get("category_id") or None
+        title = request.form.get("title", "").strip()
+        year = parse_int(request.form.get("year"))
+        genre = request.form.get("genre", "").strip()
+        rating = parse_float(request.form.get("rating"))
+        director_id = request.form.get("director_id") or None
 
         if not title:
-            flash("Заголовок обязателен", "danger")
-            return redirect(url_for("create_note"))
+            flash("Название фильма обязательно", "danger")
+            return redirect(url_for("create_movie"))
+
+        if year is not None and (year < 1888 or year > 2100):
+            flash("Год должен быть между 1888 и 2100", "danger")
+            return redirect(url_for("create_movie"))
+
+        if rating is not None and not (0 <= rating <= 10):
+            flash("Рейтинг должен быть от 0 до 10", "danger")
+            return redirect(url_for("create_movie"))
+
+        if director_id:
+            ok = db.execute(
+                "SELECT id FROM directors WHERE id = ? AND user_id = ?",
+                (director_id, session["user_id"]),
+            ).fetchone()
+            if not ok:
+                flash("Режиссёр не найден", "danger")
+                return redirect(url_for("create_movie"))
 
         db.execute(
-            "INSERT INTO notes (user_id, category_id, title, content) VALUES (?, ?, ?, ?)",
-            (session["user_id"], category_id, title, content),
+            "INSERT INTO movies (user_id, director_id, title, year, genre, rating) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (session["user_id"], director_id, title, year, genre, rating),
         )
         db.commit()
-        flash("Заметка создана", "success")
+        flash("Фильм добавлен", "success")
         return redirect(url_for("index"))
 
-    return render_template("note_form.html", note=None, categories=categories)
+    return render_template("movie_form.html", movie=None, directors=directors)
 
 
-@app.route("/note/<int:note_id>")
+@app.route("/movie/<int:movie_id>")
 @login_required
-def view_note(note_id):
+def view_movie(movie_id):
     db = get_db()
-    note = db.execute(
+    movie = db.execute(
         """
-        SELECT notes.*, categories.name AS category_name
-        FROM notes
-        LEFT JOIN categories ON notes.category_id = categories.id
-        WHERE notes.id = ? AND notes.user_id = ?
+        SELECT movies.*, directors.name AS director_name,
+               directors.country AS director_country
+        FROM movies
+        LEFT JOIN directors ON movies.director_id = directors.id
+        WHERE movies.id = ? AND movies.user_id = ?
         """,
-        (note_id, session["user_id"]),
+        (movie_id, session["user_id"]),
     ).fetchone()
 
-    if note is None:
-        flash("Заметка не найдена или у вас нет доступа", "danger")
+    if movie is None:
+        flash("Фильм не найден или у вас нет доступа", "danger")
         return redirect(url_for("index"))
 
-    return render_template("note_detail.html", note=note)
+    return render_template("movie_detail.html", movie=movie)
 
 
-@app.route("/note/<int:note_id>/edit", methods=["GET", "POST"])
+@app.route("/movie/<int:movie_id>/edit", methods=["GET", "POST"])
 @login_required
-def edit_note(note_id):
+def edit_movie(movie_id):
     db = get_db()
-    note = db.execute(
-        "SELECT * FROM notes WHERE id = ? AND user_id = ?",
-        (note_id, session["user_id"]),
+    movie = db.execute(
+        "SELECT * FROM movies WHERE id = ? AND user_id = ?",
+        (movie_id, session["user_id"]),
     ).fetchone()
 
-    if note is None:
-        flash("Заметка не найдена или у вас нет доступа", "danger")
+    if movie is None:
+        flash("Фильм не найден или у вас нет доступа", "danger")
         return redirect(url_for("index"))
 
-    categories = db.execute("SELECT * FROM categories").fetchall()
+    directors = db.execute(
+        "SELECT * FROM directors WHERE user_id = ? ORDER BY name",
+        (session["user_id"],),
+    ).fetchall()
 
     if request.method == "POST":
-        title = request.form["title"].strip()
-        content = request.form["content"].strip()
-        category_id = request.form.get("category_id") or None
+        title = request.form.get("title", "").strip()
+        year = parse_int(request.form.get("year"))
+        genre = request.form.get("genre", "").strip()
+        rating = parse_float(request.form.get("rating"))
+        director_id = request.form.get("director_id") or None
 
         if not title:
-            flash("Заголовок обязателен", "danger")
-            return redirect(url_for("edit_note", note_id=note_id))
+            flash("Название фильма обязательно", "danger")
+            return redirect(url_for("edit_movie", movie_id=movie_id))
+
+        if year is not None and (year < 1888 or year > 2100):
+            flash("Год должен быть между 1888 и 2100", "danger")
+            return redirect(url_for("edit_movie", movie_id=movie_id))
+
+        if rating is not None and not (0 <= rating <= 10):
+            flash("Рейтинг должен быть от 0 до 10", "danger")
+            return redirect(url_for("edit_movie", movie_id=movie_id))
+
+        if director_id:
+            ok = db.execute(
+                "SELECT id FROM directors WHERE id = ? AND user_id = ?",
+                (director_id, session["user_id"]),
+            ).fetchone()
+            if not ok:
+                flash("Режиссёр не найден", "danger")
+                return redirect(url_for("edit_movie", movie_id=movie_id))
 
         db.execute(
-            "UPDATE notes SET title = ?, content = ?, category_id = ? "
+            "UPDATE movies SET title = ?, year = ?, genre = ?, rating = ?, director_id = ? "
             "WHERE id = ? AND user_id = ?",
-            (title, content, category_id, note_id, session["user_id"]),
+            (title, year, genre, rating, director_id, movie_id, session["user_id"]),
         )
         db.commit()
-        flash("Заметка обновлена", "success")
-        return redirect(url_for("view_note", note_id=note_id))
+        flash("Фильм обновлён", "success")
+        return redirect(url_for("view_movie", movie_id=movie_id))
 
-    return render_template("note_form.html", note=note, categories=categories)
+    return render_template("movie_form.html", movie=movie, directors=directors)
 
 
-@app.route("/note/<int:note_id>/delete", methods=["POST"])
+@app.route("/movie/<int:movie_id>/delete", methods=["POST"])
 @login_required
-def delete_note(note_id):
+def delete_movie(movie_id):
     db = get_db()
-    note = db.execute(
-        "SELECT id FROM notes WHERE id = ? AND user_id = ?",
-        (note_id, session["user_id"]),
+    movie = db.execute(
+        "SELECT id FROM movies WHERE id = ? AND user_id = ?",
+        (movie_id, session["user_id"]),
     ).fetchone()
 
-    if note is None:
-        flash("Заметка не найдена или у вас нет доступа", "danger")
+    if movie is None:
+        flash("Фильм не найден или у вас нет доступа", "danger")
         return redirect(url_for("index"))
 
     db.execute(
-        "DELETE FROM notes WHERE id = ? AND user_id = ?",
-        (note_id, session["user_id"]),
+        "DELETE FROM movies WHERE id = ? AND user_id = ?",
+        (movie_id, session["user_id"]),
     )
     db.commit()
-    flash("Заметка удалена", "success")
+    flash("Фильм удалён", "success")
     return redirect(url_for("index"))
 
 
 
-@app.route("/categories", methods=["GET", "POST"])
+@app.route("/directors", methods=["GET", "POST"])
 @login_required
-def categories():
+def directors():
     db = get_db()
-    if request.method == "POST":
-        name = request.form["name"].strip()
-        if not name:
-            flash("Название категории обязательно", "danger")
-        else:
-            try:
-                db.execute("INSERT INTO categories (name) VALUES (?)", (name,))
-                db.commit()
-                flash("Категория добавлена", "success")
-            except sqlite3.IntegrityError:
-                flash("Такая категория уже существует", "danger")
-        return redirect(url_for("categories"))
 
-    cats = db.execute("SELECT * FROM categories").fetchall()
-    return render_template("categories.html", categories=cats)
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        country = request.form.get("country", "").strip()
+
+        if not name:
+            flash("Имя режиссёра обязательно", "danger")
+        else:
+            exists = db.execute(
+                "SELECT id FROM directors WHERE user_id = ? AND name = ?",
+                (session["user_id"], name),
+            ).fetchone()
+            if exists:
+                flash("Такой режиссёр уже есть в вашем списке", "danger")
+            else:
+                db.execute(
+                    "INSERT INTO directors (user_id, name, country) VALUES (?, ?, ?)",
+                    (session["user_id"], name, country),
+                )
+                db.commit()
+                flash("Режиссёр добавлен", "success")
+
+        return redirect(url_for("directors"))
+
+    dirs = db.execute(
+        """
+        SELECT directors.*, COUNT(movies.id) AS movies_count
+        FROM directors
+        LEFT JOIN movies ON movies.director_id = directors.id
+        WHERE directors.user_id = ?
+        GROUP BY directors.id
+        ORDER BY directors.name
+        """,
+        (session["user_id"],),
+    ).fetchall()
+    return render_template("directors.html", directors=dirs)
+
+
+@app.route("/directors/<int:director_id>/delete", methods=["POST"])
+@login_required
+def delete_director(director_id):
+    db = get_db()
+    d = db.execute(
+        "SELECT id FROM directors WHERE id = ? AND user_id = ?",
+        (director_id, session["user_id"]),
+    ).fetchone()
+
+    if d is None:
+        flash("Режиссёр не найден", "danger")
+        return redirect(url_for("directors"))
+
+    db.execute(
+        "DELETE FROM directors WHERE id = ? AND user_id = ?",
+        (director_id, session["user_id"]),
+    )
+    db.commit()
+    flash("Режиссёр удалён. Его фильмы остались без привязки.", "success")
+    return redirect(url_for("directors"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Режиссёры</h2>
+
+<form method="post">
+    <input type="text" name="name" placeholder="Имя режиссёра" required>
+    <input type="text" name="country" placeholder="Страна (необязательно)">
+    <button type="submit">Добавить</button>
+</form>
+
+{% if directors %}
+<table style="margin-top: 20px;">
+    <tr><th>Имя</th><th>Страна</th><th>Фильмов</th><th></th></tr>
+    {% for d in directors %}
+        <tr>
+            <td>{{ d.name }}</td>
+            <td>{{ d.country or '—' }}</td>
+            <td>{{ d.movies_count }}</td>
+            <td>
+                <form method="post"
+                      action="{{ url_for('delete_director', director_id=d.id) }}"
+                      onsubmit="return confirm('Удалить режиссёра?');"
+                      style="margin:0;">
+                    <button type="submit">Удалить</button>
+                </form>
+            </td>
+        </tr>
+    {% endfor %}
+</table>
+{% else %}
+    <p style="margin-top: 20px;">Пока нет ни одного режиссёра.</p>
+{% endif %}
+{% endblock %}
