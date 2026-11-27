@@ -10,12 +10,12 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import pyqtSignal
 
-# Настройки пути к файлу
+
 FOLDER_NAME = "dz 23.10"
 DATA_FILE = os.path.join(FOLDER_NAME, "tasks.json")
 
-
-class SettingsDialog(QDialog):
+#выбор темы
+class SettingsDialog(QDialog):#D 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Settings")
@@ -32,7 +32,7 @@ class SettingsDialog(QDialog):
         btn_box.rejected.connect(self.reject)
         layout.addWidget(btn_box)
 
-
+#основное окно
 class TaskManagerWindow(QMainWindow):
     task_created = pyqtSignal(str)
 
@@ -163,7 +163,8 @@ class TaskManagerWindow(QMainWindow):
 
         reply = QMessageBox.question(
             self, "Confirm", "Delete this task?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandartButton.No
         )
 
         if reply == QMessageBox.StandardButton.Yes:

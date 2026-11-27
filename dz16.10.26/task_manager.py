@@ -1,49 +1,49 @@
 import sys
 
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget,
-    QVBoxLayout, QHBoxLayout,
-    QLabel, QLineEdit, QTextEdit,
-    QRadioButton, QButtonGroup,
-    QCheckBox, QPushButton,
+    QApplication, QMainWindow, QWidget, # приложение и окна
+    QVBoxLayout, QHBoxLayout,#вертикальный и горизонтальный 
+    QLabel, QLineEdit, QTextEdit,#подпись, однострочное и многострочное поля
+    QRadioButton, QButtonGroup, #радиокнопка и группа для них
+    QCheckBox, QPushButton,#галочка и кнопка
 )
 
 
-class TaskManagerWindow(QMainWindow):
+class TaskManagerWindow(QMainWindow):#окно 
     def __init__(self):
-        super().__init__()
+        super().__init__()#род конструктор
 
-        self.setWindowTitle("Task Manager")
+        self.setWindowTitle("Task Manager")#заголовок
         self.resize(500, 500)
 
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
 
-        main_layout = QVBoxLayout()
+        main_layout = QVBoxLayout()#dthnbrfkmyst
         central_widget.setLayout(main_layout)
 
         task_label = QLabel("Task")
-        self.task_input = QLineEdit()
+        self.task_input = QLineEdit()#поле для ввода
         self.task_input.setPlaceholderText("Введите название задачи")
-        main_layout.addWidget(task_label)
+        main_layout.addWidget(task_label)#!В глвный
         main_layout.addWidget(self.task_input)
 
         description_label = QLabel("Description")
         self.description_input = QTextEdit()
         self.description_input.setPlaceholderText("Опишите задачу")
-        main_layout.addWidget(description_label)
+        main_layout.addWidget(description_label)#!
         main_layout.addWidget(self.description_input)
 
         priority_label = QLabel("Priority")
         main_layout.addWidget(priority_label)
 
-        priority_layout = QHBoxLayout()
+        priority_layout = QHBoxLayout()#горизонтальные радиокнопки
         self.radio_low = QRadioButton("Low")
         self.radio_medium = QRadioButton("Medium")
         self.radio_high = QRadioButton("High")
-        self.radio_medium.setChecked(True)
+        self.radio_medium.setChecked(True)#по умолчанию
 
-        self.priority_group = QButtonGroup(self)
+        self.priority_group = QButtonGroup(self)#взаимоисключающие@
         self.priority_group.addButton(self.radio_low)
         self.priority_group.addButton(self.radio_medium)
         self.priority_group.addButton(self.radio_high)
@@ -51,19 +51,21 @@ class TaskManagerWindow(QMainWindow):
         priority_layout.addWidget(self.radio_low)
         priority_layout.addWidget(self.radio_medium)
         priority_layout.addWidget(self.radio_high)
-        main_layout.addLayout(priority_layout)
+        main_layout.addLayout(priority_layout)#горизонтально
 
+        #независимые галочки
         self.check_important = QCheckBox("Important")
         self.check_send_notification = QCheckBox("Send notification")
         main_layout.addWidget(self.check_important)
         main_layout.addWidget(self.check_send_notification)
 
-        self.create_button = QPushButton("Create task")
-        self.create_button.clicked.connect(self.on_create_task)
+    
+        self.create_button = QPushButton("Create task")#сбор данных
+        self.create_button.clicked.connect(self.on_create_task)#сигнал клик с файлом
         main_layout.addWidget(self.create_button)
 
     def on_create_task(self):
-        task_name = self.task_input.text().strip()
+        task_name = self.task_input.text().strip()#убирает пробелы по краям
 
         if not task_name:
             print("[!] Task name is required")
