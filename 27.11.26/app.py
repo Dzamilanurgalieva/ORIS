@@ -4,43 +4,33 @@ from functools import wraps
 
 from flask import (
     Flask, render_template, request, redirect,
-    url_for, session, flash, g
+    url_for, session, flash, g, current_app
 )
 from flask_session import Session
 from werkzeug.security import generate_password_hash, check_password_hash
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
-
-app.config["SESSION_TYPE"] = "filesystem"
-app.config["SESSION_PERMANENT"] = False
-app.config["SESSION_USE_SIGNER"] = True
-app.config["SESSION_FILE_DIR"] = "./flask_session/"
-Session(app)
-
-DATABASE = "movies.db"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(DATABASE)
+        g.db = sqlite3.connect(current_app.config["DATABASE"])
         g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
 
 
-@app.teardown_appcontext
-def close_db(exception):
+def close_db(exception=None):
     db = g.pop("db", None)
     if db is not None:
         db.close()
 
 
 def init_db():
-    with app.app_context():
-        db = get_db()
-        with open("schema.sql", "r", encoding="utf-8") as f:
-            db.executescript(f.read())
-        db.commit()
+    db = get_db()
+    with open(current_app.config["SCHEMA_FILE"], "r", encoding="utf-8") as f:
+        db.executescript(f.read())
+    db.commit()
 
 
 def login_required(f):
@@ -54,7 +44,7 @@ def login_required(f):
 
 
 def parse_int(value):
-    """Пустая строка или мусор -> None, иначе int."""
+    """Пустая строка или мусор"""
     if value is None or value == "":
         return None
     try:
@@ -64,6 +54,7 @@ def parse_int(value):
 
 
 def parse_float(value):
+    """Пустая строка или мусор"""
     if value is None or value == "":
         return None
     try:
@@ -72,8 +63,16 @@ def parse_float(value):
         return None
 
 
+def validate_year(year):
+    return year is None or 1888 <= year <= 2100
 
-@app.route("/register", methods=["GET", "POST"])
+
+def validate_rating(rating):
+    return rating is None or 0 <= rating <= 10
+
+
+
+
 def register():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -99,7 +98,6 @@ def register():
     return render_template("register.html")
 
 
-@app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -122,15 +120,12 @@ def login():
     return render_template("login.html")
 
 
-@app.route("/logout")
 def logout():
     session.clear()
     flash("Вы вышли из системы", "info")
     return redirect(url_for("login"))
 
 
-
-@app.route("/")
 @login_required
 def index():
     db = get_db()
@@ -147,7 +142,6 @@ def index():
     return render_template("index.html", movies=movies)
 
 
-@app.route("/movie/create", methods=["GET", "POST"])
 @login_required
 def create_movie():
     db = get_db()
@@ -167,11 +161,11 @@ def create_movie():
             flash("Название фильма обязательно", "danger")
             return redirect(url_for("create_movie"))
 
-        if year is not None and (year < 1888 or year > 2100):
+        if not validate_year(year):
             flash("Год должен быть между 1888 и 2100", "danger")
             return redirect(url_for("create_movie"))
 
-        if rating is not None and not (0 <= rating <= 10):
+        if not validate_rating(rating):
             flash("Рейтинг должен быть от 0 до 10", "danger")
             return redirect(url_for("create_movie"))
 
@@ -196,7 +190,6 @@ def create_movie():
     return render_template("movie_form.html", movie=None, directors=directors)
 
 
-@app.route("/movie/<int:movie_id>")
 @login_required
 def view_movie(movie_id):
     db = get_db()
@@ -218,7 +211,6 @@ def view_movie(movie_id):
     return render_template("movie_detail.html", movie=movie)
 
 
-@app.route("/movie/<int:movie_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_movie(movie_id):
     db = get_db()
@@ -247,11 +239,11 @@ def edit_movie(movie_id):
             flash("Название фильма обязательно", "danger")
             return redirect(url_for("edit_movie", movie_id=movie_id))
 
-        if year is not None and (year < 1888 or year > 2100):
+        if not validate_year(year):
             flash("Год должен быть между 1888 и 2100", "danger")
             return redirect(url_for("edit_movie", movie_id=movie_id))
 
-        if rating is not None and not (0 <= rating <= 10):
+        if not validate_rating(rating):
             flash("Рейтинг должен быть от 0 до 10", "danger")
             return redirect(url_for("edit_movie", movie_id=movie_id))
 
@@ -276,7 +268,6 @@ def edit_movie(movie_id):
     return render_template("movie_form.html", movie=movie, directors=directors)
 
 
-@app.route("/movie/<int:movie_id>/delete", methods=["POST"])
 @login_required
 def delete_movie(movie_id):
     db = get_db()
@@ -298,8 +289,6 @@ def delete_movie(movie_id):
     return redirect(url_for("index"))
 
 
-
-@app.route("/directors", methods=["GET", "POST"])
 @login_required
 def directors():
     db = get_db()
@@ -341,7 +330,6 @@ def directors():
     return render_template("directors.html", directors=dirs)
 
 
-@app.route("/directors/<int:director_id>/delete", methods=["POST"])
 @login_required
 def delete_director(director_id):
     db = get_db()
@@ -363,6 +351,46 @@ def delete_director(director_id):
     return redirect(url_for("directors"))
 
 
+
+
+def create_app(test_config=None):
+    app = Flask(__name__)
+
+    app.config.from_mapping(
+        SECRET_KEY=os.environ.get("SECRET_KEY", "dev-secret-change-me"),
+        DATABASE=os.path.join(BASE_DIR, "movies.db"),
+        SCHEMA_FILE=os.path.join(BASE_DIR, "schema.sql"),
+        SESSION_TYPE="filesystem",
+        SESSION_PERMANENT=False,
+        SESSION_USE_SIGNER=True,
+        SESSION_FILE_DIR=os.path.join(BASE_DIR, "flask_session"),
+    )
+
+    if test_config:
+        app.config.update(test_config)
+
+    os.makedirs(app.config["SESSION_FILE_DIR"], exist_ok=True)
+    Session(app)
+
+    app.teardown_appcontext(close_db)
+
+    app.add_url_rule("/register", "register", register, methods=["GET", "POST"])
+    app.add_url_rule("/login", "login", login, methods=["GET", "POST"])
+    app.add_url_rule("/logout", "logout", logout)
+    app.add_url_rule("/", "index", index)
+    app.add_url_rule("/movie/create", "create_movie", create_movie, methods=["GET", "POST"])
+    app.add_url_rule("/movie/<int:movie_id>", "view_movie", view_movie)
+    app.add_url_rule("/movie/<int:movie_id>/edit", "edit_movie", edit_movie, methods=["GET", "POST"])
+    app.add_url_rule("/movie/<int:movie_id>/delete", "delete_movie", delete_movie, methods=["POST"])
+    app.add_url_rule("/directors", "directors", directors, methods=["GET", "POST"])
+    app.add_url_rule("/directors/<int:director_id>/delete", "delete_director", delete_director, methods=["POST"])
+
+    return app
+
+
+app = create_app()
+
 if __name__ == "__main__":
-    init_db()
+    with app.app_context():
+        init_db()
     app.run(debug=True)
